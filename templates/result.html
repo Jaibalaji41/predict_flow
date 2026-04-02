@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analysis Result - PredictFlow</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div class="navbar">
+        <div class="nav-brand">
+            <i class="fas fa-water"></i>
+            Predict<span>Flow</span>
+        </div>
+        <div class="nav-user">
+            <span>Hello, {{ username }}</span>
+            <a href="/logout" class="nav-link">Log out</a>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="container" style="max-width: 800px; padding: 50px;">
+            <div class="result-header">
+                <span class="badge">Risk Assessment Result</span>
+                <h1>{{ result }}</h1>
+                <p class="location-text"><i class="fas fa-location-dot"></i> {{ location }}</p>
+            </div>
+            
+            <div class="result-card">
+                <div class="score-section">
+                    <span class="label">Flood Probability</span>
+                    <div class="probability-orb">
+                        <span class="percent">{{ (probability * 100)|int }}%</span>
+                        <span class="sub">Match Score</span>
+                    </div>
+                </div>
+                
+                <div class="advice-section">
+                    <h3><i class="fas fa-shield-alt"></i> Safety Recommendations</h3>
+                    <div class="advice-box">
+                        <p>{{ advice }}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-footer">
+                <a href="/dashboard" class="analyze-btn" style="text-decoration: none; margin: 0; padding: 15px 40px; width: auto;">
+                    <i class="fas fa-redo"></i> Run New Analysis
+                </a>
+                <a href="/dashboard" class="btn-secondary" style="padding: 15px 40px;">
+                    <i class="fas fa-history"></i> Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .result-header { text-align: center; margin-bottom: 40px; }
+        .badge { background: rgba(0, 210, 255, 0.1); color: var(--accent-glow); padding: 5px 15px; border-radius: 50px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 15px; display: inline-block; }
+        .location-text { color: var(--text-muted); font-size: 16px; margin-top: 10px; font-weight: 400; }
+        .location-text i { color: var(--accent-glow); margin-right: 8px; }
+        
+        .result-card { display: grid; grid-template-columns: 250px 1fr; gap: 40px; background: rgba(0,0,0,0.25); padding: 40px; border-radius: 24px; border: 1px solid rgba(255,255,255,0.05); text-align: left; margin-bottom: 40px; }
+        
+        .score-section { display: flex; flex-direction: column; align-items: center; justify-content: center; border-right: 1px solid rgba(255,255,255,0.05); padding-right: 40px; }
+        .label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 20px; }
+        
+        .probability-orb { width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, rgba(0, 210, 255, 0.2), transparent); border: 2px solid var(--accent-glow); display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 30px rgba(0, 210, 255, 0.15), inset 0 0 20px rgba(0, 210, 255, 0.1); animation: pulse 2s infinite ease-in-out; }
+        .percent { font-size: 32px; font-weight: 700; color: #fff; line-height: 1; }
+        .sub { font-size: 10px; color: var(--text-muted); text-transform: uppercase; margin-top: 5px; }
+        
+        .advice-section h3 { font-size: 14px; color: var(--accent-glow); margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px; display: flex; align-items: center; gap: 10px; }
+        .advice-box { background: rgba(255,255,255,0.02); padding: 25px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.03); }
+        .advice-box p { color: var(--text-main); font-size: 16px; line-height: 1.7; font-weight: 300; }
+        
+        .action-footer { display: flex; gap: 20px; justify-content: center; }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 30px rgba(0, 210, 255, 0.1); }
+            50% { transform: scale(1.03); box-shadow: 0 0 40px rgba(0, 210, 255, 0.2); }
+            100% { transform: scale(1); box-shadow: 0 0 30px rgba(0, 210, 255, 0.1); }
+        }
+
+        @media (max-width: 600px) {
+            .result-card { grid-template-columns: 1fr; }
+            .score-section { border-right: none; border-bottom: 1px solid rgba(255,255,255,0.05); padding-right: 0; padding-bottom: 30px; }
+        }
+    </style>
+</body>
+</html>

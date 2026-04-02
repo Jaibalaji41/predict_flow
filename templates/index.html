@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - PredictFlow</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- Leaflet.js for Maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Chart.js for Visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="navbar">
+        <div class="nav-brand">
+            <i class="fas fa-water"></i>
+            Predict<span>Flow</span>
+        </div>
+        <div class="nav-user">
+            <span>Hello, {{ username }}</span>
+            <a href="/logout" class="nav-link">Log out</a>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="dashboard-grid">
+            <!-- Location & Analysis Section -->
+            <div class="container main-container">
+                <h1>Flood Risk Assessment Dashboard</h1>
+                <p class="subtitle">Select a location manually or via the map to fetch real-time data.</p>
+                
+                <div class="selection-container">
+                    <div class="form-group">
+                        <label>Select State</label>
+                        <select id="stateSelect">
+                            <option value="">Select State</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Select District</label>
+                        <select id="districtSelect" disabled>
+                            <option value="">Select District</option>
+                        </select>
+                    </div>
+                    <button id="fetchWeatherBtn" disabled>Fetch Local Data <i class="fas fa-cloud-download-alt"></i></button>
+                </div>
+
+                <div id="map" style="height: 300px; border-radius: 15px; margin: 20px 0; border: 1px solid rgba(255,255,255,0.1);"></div>
+
+                <form id="predictionForm" action="/predict" method="post" class="prediction-grid">
+                    <input type="hidden" name="location" id="hiddenLocation">
+                    <input type="hidden" name="api_rainfall" id="apiRainfall">
+                    
+                    <div class="form-group">
+                        <label for="MonsoonIntensity">
+                            RAINFALL INTENSITY (0-10)
+                            <i class="fas fa-info-circle tooltip-icon" title="Fetching weather data will update this automatically based on recent rainfall."></i>
+                        </label>
+                        <input type="number" step="0.1" id="MonsoonIntensity" name="MonsoonIntensity" value="5.0" min="0" max="10" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="Deforestation">
+                            DEFORESTATION RATE (0-10)
+                        </label>
+                        <input type="number" step="0.1" id="Deforestation" name="Deforestation" value="5.0" min="0" max="10" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="Urbanization">
+                            URBANIZATION LEVEL (0-10)
+                        </label>
+                        <input type="number" step="0.1" id="Urbanization" name="Urbanization" value="5.0" min="0" max="10" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="DrainageSystems">
+                            DRAINAGE SYSTEM QUALITY (0-10)
+                        </label>
+                        <input type="number" step="0.1" id="DrainageSystems" name="DrainageSystems" value="5.0" min="0" max="10" required>
+                    </div>
+
+                    <button type="submit" class="analyze-btn">Analyze Risk ✨</button>
+                </form>
+            </div>
+
+            <!-- Visualizations & History Section -->
+            <div class="side-panel">
+                <div class="container chart-container">
+                    <h3>Risk Trend</h3>
+                    <canvas id="riskChart"></canvas>
+                </div>
+
+                <div class="container history-container text-left">
+                    <h2 class="history-title">Analysis History</h2>
+                    {% if history %}
+                        <div class="history-list">
+                            {% for item in history %}
+                                <div class="history-item">
+                                    <div class="history-header">
+                                        <span class="risk-badge {{ 'high' if 'High' in item[0] else 'moderate' if 'Moderate' in item[0] else 'low' }}">
+                                            {{ item[0] }}
+                                        </span>
+                                        <span class="history-time">{{ item[2] }}</span>
+                                    </div>
+                                    <div class="history-location"><i class="fas fa-location-dot"></i> {{ item[3] }}</div>
+                                    <div class="history-detail">Confidence: {{ (item[1] * 100)|int }}%</div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="empty-msg">No past analysis found. Your history will be shown here.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize Map
+            const map = L.map('map').setView([20.5937, 78.9629], 5); // Center of India
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            let marker;
+
+            map.on('click', function(e) {
+                if (marker) map.removeLayer(marker);
+                marker = L.marker(e.latlng).addTo(map);
+                alert("Location selected at: " + e.latlng.lat + ", " + e.latlng.lng + ". For accurate weather data, please also select the State and District from the dropdown.");
+            });
+
+            // Load Locations
+            let locationsData = {};
+            const locationsUrl = "{{ url_for('static', filename='locations.json') }}";
+            
+            console.log("Fetching locations from:", locationsUrl);
+            
+            fetch(locationsUrl)
+                .then(res => {
+                    if (!res.ok) throw new Error("Failed to load locations: " + res.statusText);
+                    return res.json();
+                })
+                .then(data => {
+                    console.log("Locations loaded:", data);
+                    locationsData = data;
+                    const stateSelect = document.getElementById('stateSelect');
+                    if (data && data.states) {
+                        data.states.forEach(state => {
+                            const option = document.createElement('option');
+                            option.value = state.state;
+                            option.textContent = state.state;
+                            stateSelect.appendChild(option);
+                        });
+                    }
+                })
+                .catch(err => {
+                    console.error("Error loading locations:", err);
+                    alert("Could not load state/district data. Please refresh the page.");
+                });
+
+            // Handle State Change
+            document.getElementById('stateSelect').onchange = function() {
+                const stateName = this.value;
+                const districtSelect = document.getElementById('districtSelect');
+                districtSelect.innerHTML = '<option value="">Select District</option>';
+                
+                if (stateName && locationsData.states) {
+                    const state = locationsData.states.find(s => s.state === stateName);
+                    if (state && state.districts) {
+                        state.districts.forEach(dist => {
+                            const option = document.createElement('option');
+                            option.value = dist;
+                            option.textContent = dist;
+                            districtSelect.appendChild(option);
+                        });
+                        districtSelect.disabled = false;
+                    }
+                } else {
+                    districtSelect.disabled = true;
+                }
+                document.getElementById('fetchWeatherBtn').disabled = true;
+            };
+
+            // Smart Defaults Logic based on District/State profiles
+            const getSmartDefaults = (district, state) => {
+                const profiles = {
+                    urban: ["Mumbai", "Delhi", "Bengaluru", "Chennai", "Hyderabad", "Ahmedabad", "Kolkata", "Pune", "Gurgaon", "Noida", "Chandigarh"],
+                    hilly: ["Himachal Pradesh", "Uttarakhand", "Arunachal Pradesh", "Sikkim", "Manipur", "Mizoram", "Nagaland", "Tripura", "Meghalaya"],
+                    coastal: ["Kerala", "Tamil Nadu", "Andhra Pradesh", "Odisha", "Goa", "Gujarat", "Maharashtra", "Karnataka", "West Bengal"],
+                    industrial: ["Surat", "Ludhiana", "Kanpur", "Visakhapatnam", "Nagpur", "Jamshedpur"]
+                };
+
+                let defaults = {
+                    urbanization: 5.0,
+                    deforestation: 5.0,
+                    drainage: 5.0
+                };
+
+                // Urbanization logic
+                if (profiles.urban.some(city => district.includes(city))) {
+                    defaults.urbanization = 8.5;
+                    defaults.drainage = 4.0; // Overwhelmed systems in big cities
+                } else if (state.includes("Union Territory")) {
+                    defaults.urbanization = 7.5;
+                }
+
+                // Deforestation & Rainfall logic for hilly states
+                if (profiles.hilly.includes(state)) {
+                    defaults.deforestation = 7.0; // Higher risk in hilly expansion
+                    defaults.drainage = 3.5; // Natural drainage often blocked by construction
+                }
+
+                // Maintenance/Drainage for coastal
+                if (profiles.coastal.includes(state)) {
+                    defaults.drainage = 4.5; // Salinity and tide issues
+                }
+
+                return defaults;
+            };
+
+            // Handle District Change
+            document.getElementById('districtSelect').onchange = function() {
+                const district = this.value;
+                const state = document.getElementById('stateSelect').value;
+                
+                document.getElementById('fetchWeatherBtn').disabled = !district;
+                
+                if (district) {
+                    document.getElementById('hiddenLocation').value = district + ", " + state;
+                    
+                    // Apply Smart Defaults
+                    const smartData = getSmartDefaults(district, state);
+                    document.getElementById('Urbanization').value = smartData.urbanization;
+                    document.getElementById('Deforestation').value = smartData.deforestation;
+                    document.getElementById('DrainageSystems').value = smartData.drainage;
+                    
+                    console.log(`Applied smart defaults for ${district}:`, smartData);
+                }
+            };
+
+            // Fetch Weather
+            document.getElementById('fetchWeatherBtn').onclick = function() {
+                const district = document.getElementById('districtSelect').value;
+                const state = document.getElementById('stateSelect').value;
+                const location = district + "," + state;
+                
+                this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Fetching...';
+                this.disabled = true;
+
+                fetch(`/api/weather?location=${location}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.error) {
+                            alert("Error: " + data.error);
+                        } else {
+                            document.getElementById('apiRainfall').value = data.rainfall;
+                            const intensity = Math.min(10, parseFloat(data.rainfall) / 5.0);
+                            document.getElementById('MonsoonIntensity').value = intensity.toFixed(1);
+                            alert(`Successfully fetched data for ${district}! \nTemp: ${data.temp}°C \nHumidity: ${data.humidity}% \nRainfall: ${data.rainfall}mm`);
+                        }
+                    })
+                    .catch(err => alert("Failed to fetch weather data."))
+                    .finally(() => {
+                        this.innerHTML = 'Fetch Local Data <i class="fas fa-cloud-download-alt"></i>';
+                        this.disabled = false;
+                    });
+            };
+
+            // Initialize Chart
+            const historyData = {{ history|tojson if history else '[]' }};
+            if (historyData && historyData.length > 0) {
+                const ctx = document.getElementById('riskChart').getContext('2d');
+                const labels = historyData.map(item => item[2].split(' ')[0]).reverse();
+                const probs = historyData.map(item => item[1] * 100).reverse();
+
+                new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Flood Risk %',
+                            data: probs,
+                            borderColor: '#00d2ff',
+                            backgroundColor: 'rgba(0, 210, 255, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: { beginAtZero: true, max: 100, ticks: { color: 'rgba(255,255,255,0.5)' } },
+                            x: { ticks: { color: 'rgba(255,255,255,0.5)' } }
+                        }
+                    }
+                });
+            } else {
+                const chartCont = document.querySelector('.chart-container');
+                if (chartCont) chartCont.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
